@@ -62,6 +62,16 @@ class UpdateMangaFromRemoteTest {
         UpdateMangaFromRemote.isComixIncompleteHistory(markedComplete, partial) shouldBe false
     }
 
+    @Test
+    fun `knownChaptersBeforeFirstGap stops before internal chapter gaps`() {
+        val gapped = ((1..10) + (15..20)).map { chapter(it.toDouble()) }
+        val beforeGap = UpdateMangaFromRemote.knownChaptersBeforeFirstGap(gapped)
+        beforeGap.map { it.chapterNumber } shouldBe (20 downTo 15).map { it.toDouble() }
+
+        val contiguous = (15..20).map { chapter(it.toDouble()) }
+        UpdateMangaFromRemote.knownChaptersBeforeFirstGap(contiguous).size shouldBe 6
+    }
+
     private fun chapter(number: Double) = Chapter.create().copy(
         url = "/title/abc12/ch-$number",
         name = "Chapter $number",

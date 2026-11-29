@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.ComixProgressBridge
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.util.system.isUsingMobileData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -99,8 +100,8 @@ class UpdateMangaFromRemote(
                 .sortedBy { it.sourceOrder }
             val isComix = !source.isLocal() && ComixRequestGate.isComix(source)
             val knownChapters = if (isComix) {
-                if (loadMoreBatch || (!manualFetch && !isComixIncompleteHistory(manga, chapters))) {
-                    chapters.map(Chapter::toSChapter)
+                if (loadMoreBatch) {
+                    knownChaptersBeforeFirstGap(chapters).map(Chapter::toSChapter)
                 } else {
                     emptyList()
                 }
@@ -156,7 +157,11 @@ class UpdateMangaFromRemote(
                                             manualFetch = manualFetch,
                                             fetchWindow = fetchWindow,
                                         ).also { syncSession = it }
-                                        session.addChunk(parsed.chapters, isFinal = false)
+                                        session.addChunk(
+                                            rawSourceChapters = parsed.chapters,
+                                            isFinal = false,
+                                            isBackfill = loadMoreBatch,
+                                        )
                                     }
                                     if ((!fetchChapters || parsed.chapters.isNotEmpty()) &&
                                         notifiedFirstBatch.compareAndSet(false, true)
@@ -202,6 +207,7 @@ class UpdateMangaFromRemote(
                                         isFinal = isFinal,
                                         reconcileFinal = isFinal && receivedProgressChunks.get(),
                                         deleteMissing = !isFinal || !latestHasMore,
+                                        isBackfill = loadMoreBatch,
                                     )
                                     if (synced != null) {
                                         newChapters = synced
@@ -385,7 +391,12 @@ class UpdateMangaFromRemote(
 
     private fun parseComixDetails(detail: JsonObject, mangaUrl: String, prefs: SharedPreferences): SManga {
         val showTags = prefs.getBoolean("pref_show_tags_in_genres", false)
-        val posterQuality = prefs.getString("pref_poster_quality", "large") ?: "large"
+        val configuredPosterQuality = prefs.getString("pref_poster_quality", "large") ?: "large"
+        val posterQuality = if (context.isUsingMobileData() && configuredPosterQuality == "large") {
+            "medium"
+        } else {
+            configuredPosterQuality
+        }
 
         return SManga.create().apply {
             url = mangaUrl
@@ -567,6 +578,27 @@ class UpdateMangaFromRemote(
             val reachesStart = numbered.first() <= 1.0
             val hasGap = numbered.zipWithNext().any { (a, b) -> floor(b) - floor(a) > 1.0 }
             return !reachesStart || hasGap
+        }
+
+        internal fun knownChaptersBeforeFirstGap(chapters: List<Chapter>): List<Chapter> {
+            val ordered = chapters.sortedWith(
+                compareByDescending<Chapter> { it.chapterNumber }
+                    .thenBy { it.sourceOrder },
+            )
+            val contiguous = mutableListOf<Chapter>()
+            var lastNumbered: Double? = null
+            for (chapter in ordered) {
+                val number = chapter.chapterNumber
+                if (number > 0.0) {
+                    val prev = lastNumbered
+                    if (prev != null && floor(prev) - floor(number) > 1.0) {
+                        break
+                    }
+                    lastNumbered = number
+                }
+                contiguous.add(chapter)
+            }
+            return contiguous
         }
     }
 }

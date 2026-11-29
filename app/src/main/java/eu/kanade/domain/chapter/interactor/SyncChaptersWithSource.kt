@@ -101,6 +101,7 @@ class SyncChaptersWithSource(
             isFinal: Boolean,
             reconcileFinal: Boolean = false,
             deleteMissing: Boolean = true,
+            isBackfill: Boolean = false,
         ): List<Chapter>? {
             if (!isFinal && rawSourceChapters.isEmpty()) return null
 
@@ -221,9 +222,26 @@ class SyncChaptersWithSource(
                 .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_NEW)
 
             // Compute fetch timestamps against full source order before splitting DB writes into batches
+            val maxExistingChapterNumber = dbChapters
+                .asSequence()
+                .filter { it.isRecognizedNumber }
+                .maxOfOrNull { it.chapterNumber }
+            val favoriteAt = manga.favoriteAt
             var itemCount = newChapters.size
             val toAdd = newChapters.map { toAddItem ->
-                var chapter = toAddItem.copy(dateFetch = nowInstant + (itemCount--).milliseconds)
+                val isHistorical = dbChapters.isEmpty() ||
+                    isBackfill ||
+                    (
+                        maxExistingChapterNumber != null &&
+                            toAddItem.isRecognizedNumber &&
+                            toAddItem.chapterNumber < maxExistingChapterNumber
+                        )
+                val fetchInstant = if (isHistorical && favoriteAt != null) {
+                    favoriteAt - (itemCount--).milliseconds
+                } else {
+                    nowInstant + (itemCount--).milliseconds
+                }
+                var chapter = toAddItem.copy(dateFetch = fetchInstant)
 
                 if (chapter.isRecognizedNumber) {
                     if ((chapter.chapterNumber in readChapterNumbers) && markDuplicateAsRead) {

@@ -28,6 +28,7 @@ internal class HttpPageLoader(
     private val chapterCache: ChapterCache,
     private val appScope: CoroutineScope,
     private val canLoadAhead: () -> Boolean,
+    private val isMobileData: () -> Boolean = { false },
 ) : PageLoader() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -78,7 +79,8 @@ internal class HttpPageLoader(
 
         val pages = page.chapter.pages.orEmpty()
         if (page.index !in pages.indices) return@withContext
-        pages.loadByRollingChunked(page.index, 3, 5) { chunks ->
+        val (chunkStart, chunkEnd) = if (isMobileData()) 1 to 2 else 3 to 5
+        pages.loadByRollingChunked(page.index, chunkStart, chunkEnd) { chunks ->
             val continueLoading = chunks.take(2).flatten().map { it.index }.toSet()
             downloadJobs.keys.filter { it !in continueLoading }
                 .forEach { downloadJobs.remove(it)?.cancel() }
@@ -160,7 +162,11 @@ internal class HttpPageLoader(
     ) {
         val items = this
         // When loading ahead isn't allowed, only the pages around the one being read load
-        val window = if (canLoadAhead()) items.indices else (index - 1)..(index + LIMITED_PAGES_AHEAD)
+        val window = when {
+            !canLoadAhead() -> (index - 1)..(index + LIMITED_PAGES_AHEAD)
+            isMobileData() -> (index - 1)..(index + MOBILE_DATA_PAGES_AHEAD)
+            else -> items.indices
+        }
         val chunks = buildList {
             items.getOrNull(index)?.let(::add)
             items.getOrNull(index - 1)?.let(::add)
@@ -263,3 +269,4 @@ internal class HttpPageLoader(
 }
 
 private const val LIMITED_PAGES_AHEAD = 4
+private const val MOBILE_DATA_PAGES_AHEAD = 2

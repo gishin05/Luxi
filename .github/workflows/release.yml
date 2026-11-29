@@ -111,7 +111,13 @@ jobs:
             <!-->
 
             ### Bug Fixes
-            - **On-Demand Chapter Batch Loading:** Chapter list batches now load one page at a time only when scrolling to the bottom of the chapter list, preventing continuous background page turns that triggered Cloudflare CAPTCHA errors while reading.
+            - **Library Background Updates for Comix:** Library updates now always check Page 1 for newly released chapters instead of skipping when `knownChapters` was empty/partial, so library entries update automatically without opening them first.
+            - **Updates Tab Flooding Fix:** Adding a new manga or backfilling older chapters no longer marks historical chapters as newly fetched updates; only newly released chapters appear in the Updates tab.
+            - **Missing Chapter Gap Healing:** Load-more pagination stops before internal chapter gaps so missing chapters in the middle of a list are healed cleanly.
+            - **Comix Search Fix:** Scoped browse/search extraction to `<main>` and actively syncs the URL `?keyword=` query with the search input on Comix so searches return matching titles instead of the latest list.
+
+            ### Improvements
+            - **Dynamic Quality on Mobile Data:** Automatically caps Auto video playback to 480p / 1.2 Mbps (and picks <=480p stream candidates), reduces reader prefetching, and switches Comix cover quality from `large` to `medium` while on cellular/metered data.
 
             <!-->
 

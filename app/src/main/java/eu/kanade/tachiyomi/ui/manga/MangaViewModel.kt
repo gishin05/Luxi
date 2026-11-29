@@ -254,7 +254,7 @@ class MangaViewModel(
     )
 
     private val isBatchLoading = chapterBatchState
-        .map { it is ChapterBatchState.Loading || it is ChapterBatchState.ReadyToLoad }
+        .map { it !is ChapterBatchState.Idle }
         .distinctUntilChanged()
 
     private val processedChaptersFlow = combine(
@@ -614,7 +614,15 @@ class MangaViewModel(
         } catch (_: CancellationException) {
             if (fetchGeneration == generation) {
                 isRefreshingData.value = false
-                chapterBatchState.value = ChapterBatchState.Idle
+                val hasMore = isComix && UpdateMangaFromRemote.isComixIncompleteHistory(
+                    manga,
+                    allChapters.orEmpty().map { it.chapter },
+                )
+                chapterBatchState.value = if (hasMore) {
+                    ChapterBatchState.ReadyToLoad
+                } else {
+                    ChapterBatchState.Idle
+                }
             }
         } catch (e: Exception) {
             if (fetchGeneration != generation) return

@@ -1,6 +1,9 @@
 package eu.kanade.tachiyomi.ui.player
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -95,6 +98,8 @@ import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.source.VideoSource
 import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.util.system.connectivityManager
+import eu.kanade.tachiyomi.util.system.isUsingMobileData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -204,6 +209,28 @@ fun PlayerScreen(
     var skipFeedback by remember { mutableStateOf<SkipFeedback?>(null) }
     var holdScrub by remember { mutableStateOf<HoldScrubState?>(null) }
     var isSteppedScrubbing by remember { mutableStateOf(false) }
+    var isMobileData by remember { mutableStateOf(context.isUsingMobileData()) }
+
+    DisposableEffect(context) {
+        val cm = context.connectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                isMobileData = context.isUsingMobileData()
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                isMobileData = context.isUsingMobileData()
+            }
+
+            override fun onLost(network: Network) {
+                isMobileData = context.isUsingMobileData()
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(callback) }
+        onDispose {
+            runCatching { cm.unregisterNetworkCallback(callback) }
+        }
+    }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -360,6 +387,19 @@ fun PlayerScreen(
         subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleScale)
     }
 
+    LaunchedEffect(player, isMobileData, videoSelection) {
+        if (videoSelection != null) return@LaunchedEffect
+        val builder = player.trackSelectionParameters.buildUpon()
+        if (isMobileData) {
+            builder.setMaxVideoSize(854, 480)
+                .setMaxVideoBitrate(1_200_000)
+        } else {
+            builder.clearVideoSizeConstraints()
+                .setMaxVideoBitrate(Int.MAX_VALUE)
+        }
+        player.setTrackSelectionParameters(builder.build())
+    }
+
     // Load the streams of the chapter.
     LaunchedEffect(chapterId, mangaId) {
         val videoSource = findVideoSource(context, chapterId, mangaId)
@@ -377,6 +417,9 @@ fun PlayerScreen(
         }
         val streams = streamsResult.getOrNull().orEmpty()
         videos = streams
+        if (isMobileData && streams.size > 1) {
+            selectedVideoIndex = pickDataSaverVideoIndex(streams)
+        }
         if (streams.isEmpty()) {
             errorMessage = streamsResult.exceptionOrNull()?.localizedMessage?.takeIf { it.isNotBlank() }
                 ?: "No streams available for this chapter"
@@ -1719,10 +1762,24 @@ private fun ExoPlayer.selectVideoTrack(tracks: Tracks, groupIndex: Int, trackInd
         builder.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
     } else {
         val group = tracks.groups.getOrNull(groupIndex)?.mediaTrackGroup ?: return
-        builder.setOverrideForType(TrackSelectionOverride(group, trackIndex))
+        builder.clearVideoSizeConstraints()
+            .setMaxVideoBitrate(Int.MAX_VALUE)
+            .setOverrideForType(TrackSelectionOverride(group, trackIndex))
     }
     setTrackSelectionParameters(builder.build())
 }
+
+private fun pickDataSaverVideoIndex(videos: List<Video>): Int {
+    val indexed = videos.mapIndexedNotNull { index, video ->
+        val res = video.resolution ?: VIDEO_RES_REGEX.find(video.videoTitle)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        res?.let { index to it }
+    }
+    return indexed.filter { it.second <= 480 }.maxByOrNull { it.second }?.first
+        ?: indexed.filter { it.second <= 720 }.minByOrNull { it.second }?.first
+        ?: 0
+}
+
+private val VIDEO_RES_REGEX = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
 
 /** Selects the given audio track, or lets the player pick one when [trackIndex] is null. */
 private fun ExoPlayer.selectAudioTrack(tracks: Tracks, groupIndex: Int, trackIndex: Int?) {
