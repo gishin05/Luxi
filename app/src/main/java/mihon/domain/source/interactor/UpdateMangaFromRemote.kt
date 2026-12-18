@@ -189,9 +189,10 @@ class UpdateMangaFromRemote(
                             onChaptersChunk = { chunk, isFinal ->
                                 if (!fetchChapters) return@getMangaUpdateProgressively
                                 if (isFinal) {
-                                    finalized.set(true)
                                     unregister?.invoke()
                                     progressChannel?.close()
+                                    progressJob?.join()
+                                    finalized.set(true)
                                 }
                                 callbackMutex.withLock {
                                     if (isFinal) finalChaptersCompleted = true
@@ -205,7 +206,11 @@ class UpdateMangaFromRemote(
                                         rawSourceChapters = chunk,
                                         isFinal = isFinal,
                                         reconcileFinal = isFinal && receivedProgressChunks.get(),
-                                        deleteMissing = !isFinal || !latestHasMore,
+                                        deleteMissing = if (isComix) {
+                                            !loadMoreBatch && !latestHasMore && receivedProgressChunks.get()
+                                        } else {
+                                            !isFinal || !latestHasMore
+                                        },
                                         isBackfill = loadMoreBatch,
                                     )
                                     if (synced != null) {
@@ -227,13 +232,15 @@ class UpdateMangaFromRemote(
                         latestHasMore
                     } else {
                         val dbChapters = chapterRepository.getChapterByMangaId(manga.id)
-                        latestHasMore && (!wasAlreadyComplete || isComixIncompleteHistory(manga, dbChapters))
+                        latestHasMore && (!wasAlreadyComplete || manualFetch || hasComixChapterGaps(dbChapters))
                     }
                 } else {
                     false
                 }
-                if (isComix && fetchChapters && finalChaptersCompleted && !remainingMore) {
+                if (isComix && fetchChapters && finalChaptersCompleted && !remainingMore && !latestHasMore) {
                     markComixChaptersComplete(manga.id)
+                } else if (isComix && fetchChapters && remainingMore && wasAlreadyComplete) {
+                    clearComixChaptersComplete(manga.id)
                 }
                 return newChapters to remainingMore
             }
@@ -341,6 +348,32 @@ class UpdateMangaFromRemote(
         val updatedMemo = buildJsonObject {
             current.memo.forEach { (k, v) -> put(k, v) }
             put(COMIX_COMPLETE_MEMO_KEY, JsonPrimitive(true))
+        }
+        mangaRepository.updateRemote(
+            MangaRemoteUpdate(
+                id = current.id,
+                title = null,
+                author = null,
+                artist = null,
+                description = null,
+                genre = null,
+                status = current.status,
+                thumbnailUrl = null,
+                updateStrategy = current.updateStrategy,
+                memo = updatedMemo,
+                initialized = current.initialized,
+                coverLastModified = null,
+            ),
+        )
+    }
+
+    private suspend fun clearComixChaptersComplete(mangaId: Long) {
+        val current = mangaRepository.getMangaById(mangaId)
+        if (current.memo[COMIX_COMPLETE_MEMO_KEY] == null) return
+        val updatedMemo = buildJsonObject {
+            current.memo.forEach { (k, v) ->
+                if (k != COMIX_COMPLETE_MEMO_KEY) put(k, v)
+            }
         }
         mangaRepository.updateRemote(
             MangaRemoteUpdate(
@@ -562,8 +595,7 @@ class UpdateMangaFromRemote(
             return !hid.isNullOrEmpty() && hid.equals(mangaHid, ignoreCase = true)
         }
 
-        fun isComixIncompleteHistory(manga: Manga, chapters: List<Chapter>): Boolean {
-            if (manga.memo[COMIX_COMPLETE_MEMO_KEY]?.jsonPrimitive?.booleanOrNull == true) return false
+        fun hasComixChapterGaps(chapters: List<Chapter>): Boolean {
             val numbered = chapters
                 .map { it.chapterNumber }
                 .filter { it > 0.0 }
@@ -572,6 +604,11 @@ class UpdateMangaFromRemote(
             val reachesStart = numbered.first() <= 1.0
             val hasGap = numbered.zipWithNext().any { (a, b) -> floor(b) - floor(a) > 1.0 }
             return !reachesStart || hasGap
+        }
+
+        fun isComixIncompleteHistory(manga: Manga, chapters: List<Chapter>): Boolean {
+            if (manga.memo[COMIX_COMPLETE_MEMO_KEY]?.jsonPrimitive?.booleanOrNull == true) return false
+            return hasComixChapterGaps(chapters)
         }
 
         internal fun knownChaptersBeforeFirstGap(chapters: List<Chapter>): List<Chapter> {

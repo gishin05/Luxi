@@ -110,10 +110,8 @@ jobs:
 
             <!-->
 
-            ### What's New
-            - **Comix Domain Update:** Migrated Comix from `comix.to` to `comix.li` (default), `comix.st`, and `comix.ws`, with all three mirrors available in Comix extension settings.
-            - **Favorite Extension on Home:** Replaced the Home drawer shelves with your chosen Favorite Extension directly on Home, complete with a first-launch selection prompt and a toolbar switcher to change it anytime.
-            - **Faster Panel Loading:** Removed mobile data saver throttling across video playback, covers, and reader preloading, and increased OkHttp per-host concurrency and rolling prefetch chunks so manga panels load as fast as possible.
+            ### Bug Fixes
+            - **Comix Missing Chapters Fix:** Fixed a progress-channel race condition before final chapter sync, prevented `deleteMissing` from wiping earlier chapter batches on the final load-more page, allowed manual refresh to heal chapter gaps even when previously marked complete, scoped `reportedTotal` to the chapter section, and prevented duplicate scanlators from stalling load-more pagination.
 
             <!-->
 

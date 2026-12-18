@@ -598,10 +598,7 @@ class MangaViewModel(
 
             if (fetchGeneration == generation) {
                 isRefreshingData.value = false
-                chapterBatchState.value = if (
-                    update.hasMoreChapters &&
-                    (!loadMoreBatch || update.newChapters.isNotEmpty())
-                ) {
+                chapterBatchState.value = if (update.hasMoreChapters) {
                     ChapterBatchState.ReadyToLoad
                 } else {
                     ChapterBatchState.Idle
