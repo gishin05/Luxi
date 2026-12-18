@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredroundedfilled.ViewList
+import mihon.icons.materialsymbols.roundedfilled.Extension
 import mihon.icons.materialsymbols.roundedfilled.ViewCompact
 import mihon.icons.materialsymbols.roundedfilled.ViewModule
 import tachiyomi.domain.library.model.LibraryDisplayMode
@@ -38,10 +39,11 @@ fun BrowseSourceToolbar(
     onSearch: (String) -> Unit,
     scrollBehavior: TopAppBarScrollBehavior? = null,
     isHomeTab: Boolean = false,
+    onChangeHomeSource: (() -> Unit)? = null,
 ) {
     // Avoid capturing unstable source in actions lambda
     val title = if (isHomeTab) {
-        stringResource(MR.strings.label_home)
+        source?.name ?: stringResource(MR.strings.label_home)
     } else {
         source?.name
     }
@@ -60,6 +62,15 @@ fun BrowseSourceToolbar(
         actions = {
             AppBarActions(
                 actions = buildList {
+                    if (isHomeTab && onChangeHomeSource != null) {
+                        add(
+                            AppBar.Action(
+                                title = "Change Home Extension",
+                                icon = MaterialSymbols.RoundedFilled.Extension,
+                                onClick = onChangeHomeSource,
+                            ),
+                        )
+                    }
                     add(
                         AppBar.Action(
                             title = stringResource(MR.strings.action_display_mode),

@@ -74,8 +74,10 @@ internal class ComixRateLimitInterceptor : Interceptor {
     }
 
     private fun isComixHost(host: String): Boolean {
-        return host.equals("comix.to", ignoreCase = true) ||
-            host.endsWith(".comix.to", ignoreCase = true) ||
+        return host.equals("comix.li", ignoreCase = true) ||
+            host.endsWith(".comix.li", ignoreCase = true) ||
+            host.equals("comix.st", ignoreCase = true) ||
+            host.endsWith(".comix.st", ignoreCase = true) ||
             host.equals("comix.ws", ignoreCase = true) ||
             host.endsWith(".comix.ws", ignoreCase = true)
     }

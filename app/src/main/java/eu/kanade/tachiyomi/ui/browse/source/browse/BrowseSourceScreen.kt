@@ -72,6 +72,7 @@ data class BrowseSourceScreen(
     val sourceId: Long,
     private val listingQuery: String? = null,
     private val isHomeTab: Boolean = false,
+    @Transient private val onChangeHomeSource: (() -> Unit)? = null,
 ) : Screen(), AssistContentScreen {
 
     private var assistUrl: String? = null
@@ -161,6 +162,7 @@ data class BrowseSourceScreen(
                         onSettingsClick = { navigator.push(SourcePreferencesScreen(sourceId)) },
                         onSearch = viewModel::search,
                         isHomeTab = isHomeTab,
+                        onChangeHomeSource = onChangeHomeSource,
                     )
 
                     Row(

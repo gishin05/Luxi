@@ -75,7 +75,7 @@ class SourcePreferences(
 
     val extensionUpdatesCount: Preference<Int> = preferenceStore.getInt("ext_updates_count", 0)
 
-    val homeSourceName: Preference<String> = preferenceStore.getString("home_source_name", "Comix.to")
+    val homeSourceName: Preference<String> = preferenceStore.getString("home_source_name", "Comix")
     val homeSourceId: Preference<Long> = preferenceStore.getLong("home_source_id", -1L)
 
     val contentRating: Preference<String> = preferenceStore.getString(

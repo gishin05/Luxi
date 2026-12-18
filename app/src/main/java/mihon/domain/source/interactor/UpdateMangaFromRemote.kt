@@ -13,7 +13,6 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.ComixProgressBridge
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.util.system.isUsingMobileData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -391,12 +390,7 @@ class UpdateMangaFromRemote(
 
     private fun parseComixDetails(detail: JsonObject, mangaUrl: String, prefs: SharedPreferences): SManga {
         val showTags = prefs.getBoolean("pref_show_tags_in_genres", false)
-        val configuredPosterQuality = prefs.getString("pref_poster_quality", "large") ?: "large"
-        val posterQuality = if (context.isUsingMobileData() && configuredPosterQuality == "large") {
-            "medium"
-        } else {
-            configuredPosterQuality
-        }
+        val posterQuality = prefs.getString("pref_poster_quality", "large") ?: "large"
 
         return SManga.create().apply {
             url = mangaUrl

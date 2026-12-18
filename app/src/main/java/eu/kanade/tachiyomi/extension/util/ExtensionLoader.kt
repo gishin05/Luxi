@@ -181,8 +181,31 @@ internal object ExtensionLoader {
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to extract bundled extensions" }
         }
+        ensureComixMirrors(context)
         return bundledPkgNames
     }
+
+    private fun ensureComixMirrors(context: Context) {
+        val prefs = context.getSharedPreferences(COMIX_PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = prefs.getString("fetchedMirrors", null)
+        val hasStaleMirror = existing == null ||
+            existing.contains("comix.to") ||
+            !existing.contains("comix.li") ||
+            !existing.contains("comix.st") ||
+            !existing.contains("comix.ws")
+        if (!hasStaleMirror) return
+
+        val editor = prefs.edit()
+            .putString("fetchedMirrors", COMIX_MIRRORS)
+        val preferredIndex = prefs.getString("preferred_mirror", null)?.toIntOrNull()
+        if (preferredIndex == null || preferredIndex !in 0..2 || existing?.contains("comix.to") == true) {
+            editor.putString("preferred_mirror", "0")
+        }
+        editor.apply()
+    }
+
+    private const val COMIX_PREFS_NAME = "source_7537715367149829912"
+    private const val COMIX_MIRRORS = "https://comix.li,https://comix.st,https://comix.ws"
 
     fun getArchivePackageInfo(context: Context, file: File): PackageInfo? {
         return context.packageManager.getPackageArchiveInfo(file.absolutePath, PACKAGE_FLAGS)

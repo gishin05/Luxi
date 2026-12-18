@@ -40,13 +40,3 @@ fun Context.isConnectedToWifi(): Boolean {
         wifiManager.connectionInfo.bssid != null
     }
 }
-
-fun Context.isUsingMobileData(): Boolean {
-    val activeNetwork = connectivityManager.activeNetwork ?: return false
-    val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return false
-    val hasWifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-    if (hasWifi) return false
-    return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-        connectivityManager.isActiveNetworkMetered
-}
